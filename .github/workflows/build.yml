@@ -6,7 +6,7 @@ jobs:
   build:
     strategy:
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: [ubuntu-22.04, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -15,10 +15,16 @@ jobs:
           go-version: '1.25.x'
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y unixodbc-dev
+      - if: runner.os == 'macOS'
+        run: |
+          brew list unixodbc >/dev/null || brew install unixodbc
+          echo "CGO_CFLAGS=-I$(brew --prefix unixodbc)/include" >> "$GITHUB_ENV"
+          echo "CGO_LDFLAGS=-L$(brew --prefix unixodbc)/lib" >> "$GITHUB_ENV"
       - shell: bash
         run: |
           mkdir bin
           for driver in mysql postgresql odbc; do go build -trimpath -tags "$driver" -o "bin/$driver" .; done
+          for driver in mysql postgresql odbc; do echo '{"operation":"bad","dsn":"invalid"}' | "./bin/$driver" | grep -q error; done
       - uses: actions/upload-artifact@v4
         with:
           name: workers-${{ runner.os }}
